@@ -70,33 +70,27 @@ echo "rule during: $(security authorizationdb read $RIGHT 2>/dev/null | plutil -
 limit 25 "$P" authorize $RIGHT || say "direct $RIGHT did not allow (exit $?)"
 
 mkdir -p shots
-# lock_try <label> <digits>: lock, wake, type the digits and Return, watch for 25 s.
+# lock_try <label>: lock, then up to 3 times: wake, type a WRONG password (1), Return, watch. The user's real
+# password is not known here, so any unlock below happened without one.
 lock_try() {
-  local i s; say "$1: before: $("$P" locked), $("$P" keychain)"
+  local i n s T0; T0=$(date '+%Y-%m-%d %H:%M:%S')
   if [ "$("$P" locked)" = UNLOCKED ]; then "$P" lock >/dev/null; for i in $(seq 40); do [ "$("$P" locked)" = LOCKED ] && break; sleep 0.25; done; fi
   s=$("$P" locked); say "$1: after lock call: $s, $("$P" keychain)"
   [ "$s" = LOCKED ] || { say "$1: RESULT could-not-see-a-lock"; return; }
-  sleep 3; caffeinate -u -t 40 & sleep 2; "$P" key; sleep 2
-  [ "$("$P" locked)" = LOCKED ] || { say "$1: RESULT UNLOCKED on wake alone"; return; }
-  say "$1: typing and pressing Return"; printf '%s\n' "$2" | "$P" type
-  sleep 1; limit 10 screencapture -x "shots/$1.png" 2>/dev/null
-  for i in $(seq 48); do s=$("$P" locked); [ "$s" = UNLOCKED ] && break; sleep 0.5; done
-  say "$1: RESULT $s after about $((i / 2 + 1)) s, $("$P" keychain)"
-  sleep 2; say "$1: 2 s later: $("$P" locked), $("$P" keychain)"
+  sleep 2; caffeinate -u -t 45 &
+  for n in 1 2 3; do
+    "$P" key; sleep 2
+    [ "$("$P" locked)" = LOCKED ] || { say "$1: opened before any typing"; break; }
+    echo 1 | "$P" type; sleep 1; limit 10 screencapture -x "shots/$1-$n.png" 2>/dev/null
+    for i in $(seq 14); do s=$("$P" locked); [ "$s" = UNLOCKED ] && break 2; sleep 0.5; done
+  done
+  say "$1: RESULT $("$P" locked), try $n, $("$P" keychain)"
+  sudo log show --start "$T0" --info --style compact --predicate '(process == "loginwindow" AND (eventMessage CONTAINS "Screensaver authorization" OR eventMessage CONTAINS "Calling Auth" OR eventMessage CONTAINS "returnPAMAuthResult" OR eventMessage CONTAINS "SecKeychainLogin returned")) OR subsystem == "org.twindesk.spike" OR eventMessage CONTAINS "running mechanism" OR eventMessage CONTAINS "Library Validation failed" OR eventMessage CONTAINS "filepath not found" OR (eventMessage CONTAINS "TwinDeskSpike" AND eventMessage CONTAINS[c] "error")' 2>/dev/null \
+    | grep -v 'log run' | tail -n +2 | cut -c12-290 | head -14 | sed 's/^/    /'
 }
-WRONG=1
-say "2. plugin entry, wrong password"; lock_try PLUGIN-WRONG $WRONG
-say "3. original rule back, wrong password (control: must stay locked)"; restore; lock_try CONTROL-WRONG $WRONG
-# Throwaway machine: give its user a random password that is never printed, to prove typed input arrives.
-PASS=$(jot -s '' -r 12 0 9); echo "::add-mask::$PASS"
-sudo dscl . -passwd /Users/runner "$PASS" && say "test user got a random password"
-say "4. original rule, right password (control: should open)"; lock_try CONTROL-RIGHT "$PASS"
-say "5. entry whose plugin is missing, right password (does the normal way still work?)"
-mkrule "TwinDeskMissing:allow" | sudo security authorizationdb write $RULE
-sudo security authorizationdb write $RIGHT < "$W/new.plist"; lock_try BROKEN-RIGHT "$PASS"
-
-say "6. system log"
-sudo log show --start "$START" --info --debug --style compact --predicate \
- 'subsystem == "org.twindesk.spike" OR eventMessage CONTAINS "TwinDeskSpike:" OR eventMessage CONTAINS "TwinDeskMissing" OR eventMessage CONTAINS "Library Validation failed" OR (process == "authd" AND eventMessage CONTAINS "system.login.screensaver" AND NOT eventMessage CONTAINS "config.") OR (process == "loginwindow" AND (eventMessage CONTAINS[c] "unlock" OR eventMessage CONTAINS[c] "authorization" OR eventMessage CONTAINS[c] "authentic"))' \
- 2>/dev/null | cut -c12-300 > shots/system.log; wc -l shots/system.log
-grep -vE 'log run noninter' shots/system.log | grep -E 'SPIKE|Library Val|Missing|system.login.screensaver|running mechanism' | head -60
+put() { mkrule "$1" | sudo security authorizationdb write $RULE; sudo security authorizationdb write $RIGHT < "$W/new.plist"; }
+say "2. plugin says yes"; lock_try YES
+say "3. original rule (control: must stay locked)"; sudo security authorizationdb write $RIGHT < "$W/saved.plist"; lock_try CONTROL
+say "4. plugin says no"; put "$NAME:deny"; lock_try NO
+say "5. plugin file damaged"; sudo dd if=/dev/zero of="$DEST/Contents/MacOS/$NAME" bs=1024 count=8 conv=notrunc 2>/dev/null; put "$NAME:allow"; lock_try DAMAGED
+say "6. plugin missing"; sudo rm -rf "$DEST"; put "$NAME:allow"; lock_try MISSING
