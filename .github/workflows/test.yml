@@ -1,11 +1,15 @@
 name: Spike - Mac authorization plugin (throwaway trial)
-# On this branch only, it test.yml's place: GitHub starts by hand only workflows whose file is also on main.
+# On this branch only, it takes test.yml's place: GitHub starts by hand only workflows whose file is also on main.
+# A push here only makes GitHub list the workflow; the trial itself is skipped unless started by hand.
 on:
   workflow_dispatch:
+  push:
+    branches: [spike/mac-auth-plugin]
 permissions:
   contents: read
 jobs:
   trial:
+    if: github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
