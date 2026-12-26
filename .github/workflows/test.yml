@@ -22,3 +22,9 @@ jobs:
         with:
           persist-credentials: false
       - run: spike/mac-auth-plugin/trial.sh ${{ matrix.signing }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ matrix.os }}-${{ matrix.signing }}
+          path: spike/mac-auth-plugin/shots
+          retention-days: 7

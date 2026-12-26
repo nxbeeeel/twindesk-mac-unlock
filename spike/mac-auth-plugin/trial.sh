@@ -65,25 +65,38 @@ python3 rule.py add "$W/saved.plist" "$W/new.plist" $RULE || exit 1
 sudo security authorizationdb write $RIGHT < "$W/new.plist" || exit 1
 echo "rule during: $(security authorizationdb read $RIGHT 2>/dev/null | plutil -extract rule json -o - -)"
 
-# Lock, then the same nudges each time: nothing, display wake, Escape key. Prints when it opens.
-lock_and_watch() {
-  say "$1: before: $("$P" locked), $("$P" keychain)"
-  "$P" lock; local i s=UNLOCKED
-  for i in $(seq 40); do s=$("$P" locked); [ "$s" = LOCKED ] && break; sleep 0.25; done
-  say "$1: after lock call: $s, $("$P" keychain)"
-  [ "$s" = LOCKED ] || { say "$1: RESULT could-not-see-a-lock"; return; }
-  for i in $(seq 90); do
-    [ "$i" = 20 ] && { say "nudge: wake display"; caffeinate -u -t 2 & }
-    [ "$i" = 45 ] && { say "nudge: Escape key"; "$P" key; }
-    s=$("$P" locked); [ "$s" = UNLOCKED ] && break; sleep 0.5
-  done
-  say "$1: RESULT $s after about $((i / 2)) s, $("$P" keychain)"
-  sleep 3; say "$1: 3 s later: $("$P" locked), $("$P" keychain)"
-}
-say "2. lock screen with the plugin entry"; lock_and_watch PLUGIN
-say "3. rule put back, lock again (control: must stay locked)"; restore; lock_and_watch CONTROL
 
-say "4. system log"
+# The whole rule, asked directly by a program (screen not locked).
+limit 25 "$P" authorize $RIGHT || say "direct $RIGHT did not allow (exit $?)"
+
+mkdir -p shots
+# lock_try <label> <digits>: lock, wake, type the digits and Return, watch for 25 s.
+lock_try() {
+  local i s; say "$1: before: $("$P" locked), $("$P" keychain)"
+  if [ "$("$P" locked)" = UNLOCKED ]; then "$P" lock >/dev/null; for i in $(seq 40); do [ "$("$P" locked)" = LOCKED ] && break; sleep 0.25; done; fi
+  s=$("$P" locked); say "$1: after lock call: $s, $("$P" keychain)"
+  [ "$s" = LOCKED ] || { say "$1: RESULT could-not-see-a-lock"; return; }
+  sleep 3; caffeinate -u -t 40 & sleep 2; "$P" key; sleep 2
+  [ "$("$P" locked)" = LOCKED ] || { say "$1: RESULT UNLOCKED on wake alone"; return; }
+  say "$1: typing and pressing Return"; printf '%s\n' "$2" | "$P" type
+  sleep 1; limit 10 screencapture -x "shots/$1.png" 2>/dev/null
+  for i in $(seq 48); do s=$("$P" locked); [ "$s" = UNLOCKED ] && break; sleep 0.5; done
+  say "$1: RESULT $s after about $((i / 2 + 1)) s, $("$P" keychain)"
+  sleep 2; say "$1: 2 s later: $("$P" locked), $("$P" keychain)"
+}
+WRONG=1
+say "2. plugin entry, wrong password"; lock_try PLUGIN-WRONG $WRONG
+say "3. original rule back, wrong password (control: must stay locked)"; restore; lock_try CONTROL-WRONG $WRONG
+# Throwaway machine: give its user a random password that is never printed, to prove typed input arrives.
+PASS=$(jot -s '' -r 12 0 9); echo "::add-mask::$PASS"
+sudo dscl . -passwd /Users/runner "$PASS" && say "test user got a random password"
+say "4. original rule, right password (control: should open)"; lock_try CONTROL-RIGHT "$PASS"
+say "5. entry whose plugin is missing, right password (does the normal way still work?)"
+mkrule "TwinDeskMissing:allow" | sudo security authorizationdb write $RULE
+sudo security authorizationdb write $RIGHT < "$W/new.plist"; lock_try BROKEN-RIGHT "$PASS"
+
+say "6. system log"
 sudo log show --start "$START" --info --debug --style compact --predicate \
- 'subsystem == "org.twindesk.spike" OR eventMessage CONTAINS "TwinDeskSpike" OR eventMessage CONTAINS "org.twindesk.spike" OR (process == "loginwindow" AND eventMessage CONTAINS[c] "screensaver" AND eventMessage CONTAINS[c] "auth") OR (process == "authd" AND eventMessage CONTAINS "system.login.screensaver")' \
- 2>/dev/null | cut -c1-420 | head -150
+ 'subsystem == "org.twindesk.spike" OR eventMessage CONTAINS "TwinDeskSpike:" OR eventMessage CONTAINS "TwinDeskMissing" OR eventMessage CONTAINS "Library Validation failed" OR (process == "authd" AND eventMessage CONTAINS "system.login.screensaver" AND NOT eventMessage CONTAINS "config.") OR (process == "loginwindow" AND (eventMessage CONTAINS[c] "unlock" OR eventMessage CONTAINS[c] "authorization" OR eventMessage CONTAINS[c] "authentic"))' \
+ 2>/dev/null | cut -c12-300 > shots/system.log; wc -l shots/system.log
+grep -vE 'log run noninter' shots/system.log | grep -E 'SPIKE|Library Val|Missing|system.login.screensaver|running mechanism' | head -60

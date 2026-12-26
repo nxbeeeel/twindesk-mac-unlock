@@ -29,6 +29,15 @@ int main(int n, char **a) {
     for (int d = 1; d >= 0; d--) { CGEventRef e = CGEventCreateKeyboardEvent(NULL, 53, d); CGEventPost(kCGHIDEventTap, e); CFRelease(e); }
     return 0;
   }
+  if ([c isEqual:@"type"]) { // digits from stdin, then Return, as if typed on a keyboard
+    static const int kc[] = {29, 18, 19, 20, 21, 23, 22, 26, 28, 25};
+    char b[64] = ""; if (!fgets(b, sizeof b, stdin)) return 1;
+    for (char *q = b; ; q++) {
+      int k = (*q >= '0' && *q <= '9') ? kc[*q - '0'] : 36;
+      for (int d = 1; d >= 0; d--) { CGEventRef e = CGEventCreateKeyboardEvent(NULL, k, d); CGEventPost(kCGHIDEventTap, e); CFRelease(e); usleep(40000); }
+      if (k == 36) return 0;
+    }
+  }
   if ([c isEqual:@"authorize"] && n > 2) {
     AuthorizationRef r; AuthorizationCreate(NULL, NULL, 0, &r);
     AuthorizationItem i = { a[2], 0, NULL, 0 }; AuthorizationRights rs = { 1, &i };
