@@ -70,7 +70,7 @@ echo "rule during: $(security authorizationdb read $RIGHT 2>/dev/null | plutil -
 limit 25 "$P" authorize $RIGHT || say "direct $RIGHT did not allow (exit $?)"
 
 mkdir -p shots
-# lock_try <label>: lock, then up to 3 times: wake, type a WRONG password (1), Return, watch. The user's real
+# lock_try <label>: lock, then up to 4 times: wake, type a WRONG password (1), Return, watch. The user's real
 # password is not known here, so any unlock below happened without one.
 lock_try() {
   local i n s T0; T0=$(date '+%Y-%m-%d %H:%M:%S')
@@ -78,19 +78,22 @@ lock_try() {
   s=$("$P" locked); say "$1: after lock call: $s, $("$P" keychain)"
   [ "$s" = LOCKED ] || { say "$1: RESULT could-not-see-a-lock"; return; }
   sleep 2; caffeinate -u -t 45 &
-  for n in 1 2 3; do
-    "$P" key; sleep 2
+  for n in 1 2 3 4; do
+    "$P" mouse; sleep 1.5
     [ "$("$P" locked)" = LOCKED ] || { say "$1: opened before any typing"; break; }
     echo 1 | "$P" type; sleep 1; limit 10 screencapture -x "shots/$1-$n.png" 2>/dev/null
-    for i in $(seq 14); do s=$("$P" locked); [ "$s" = UNLOCKED ] && break 2; sleep 0.5; done
+    for i in $(seq 12); do s=$("$P" locked); [ "$s" = UNLOCKED ] && break 2; sleep 0.5; done
   done
   say "$1: RESULT $("$P" locked), try $n, $("$P" keychain)"
-  sudo log show --start "$T0" --info --style compact --predicate '(process == "loginwindow" AND (eventMessage CONTAINS "Screensaver authorization" OR eventMessage CONTAINS "Calling Auth" OR eventMessage CONTAINS "returnPAMAuthResult" OR eventMessage CONTAINS "SecKeychainLogin returned")) OR subsystem == "org.twindesk.spike" OR eventMessage CONTAINS "running mechanism" OR eventMessage CONTAINS "Library Validation failed" OR eventMessage CONTAINS "filepath not found" OR (eventMessage CONTAINS "TwinDeskSpike" AND eventMessage CONTAINS[c] "error")' 2>/dev/null \
-    | grep -v 'log run' | tail -n +2 | cut -c12-290 | head -14 | sed 's/^/    /'
+  sudo log show --start "$T0" --info --style compact --predicate '(process == "loginwindow" AND (eventMessage CONTAINS "Screensaver authorization" OR eventMessage CONTAINS "Calling Auth" OR eventMessage CONTAINS "returnPAMAuthResult" OR eventMessage CONTAINS "SecKeychainLogin returned")) OR subsystem == "org.twindesk.spike" OR eventMessage CONTAINS "running mechanism" OR eventMessage CONTAINS "Library Validation failed" OR eventMessage CONTAINS "filepath not found" OR (eventMessage CONTAINS "TwinDeskSpike" AND eventMessage CONTAINS[c] "error")' 2>/dev/null  > "$W/log"
+  say "$1: VERDICT $("$P" locked), real attempts=$(grep -c "Calling Auth" "$W/log"), answered=$(grep -cE "Screensaver authorization (succeeded|failed)" "$W/log")"
+  cat "$W/log" \
+    | grep -v 'log run' | tail -n +2 | cut -c12-290 | head -24 | sed 's/^/    /'
 }
 put() { mkrule "$1" | sudo security authorizationdb write $RULE; sudo security authorizationdb write $RIGHT < "$W/new.plist"; }
 say "2. plugin says yes"; lock_try YES
 say "3. original rule (control: must stay locked)"; sudo security authorizationdb write $RIGHT < "$W/saved.plist"; lock_try CONTROL
 say "4. plugin says no"; put "$NAME:deny"; lock_try NO
-say "5. plugin file damaged"; sudo dd if=/dev/zero of="$DEST/Contents/MacOS/$NAME" bs=1024 count=8 conv=notrunc 2>/dev/null; put "$NAME:allow"; lock_try DAMAGED
-say "6. plugin missing"; sudo rm -rf "$DEST"; put "$NAME:allow"; lock_try MISSING
+say "5. plugin missing"; sudo rm -rf "$DEST"; put "$NAME:allow"; lock_try MISSING
+say "6. plugin file damaged"; sudo cp -R "$B" "$DEST"; sudo chown -R root:wheel "$DEST"
+sudo dd if=/dev/zero of="$DEST/Contents/MacOS/$NAME" bs=1024 count=8 conv=notrunc 2>/dev/null; put "$NAME:allow"; lock_try DAMAGED

@@ -29,6 +29,10 @@ int main(int n, char **a) {
     for (int d = 1; d >= 0; d--) { CGEventRef e = CGEventCreateKeyboardEvent(NULL, 53, d); CGEventPost(kCGHIDEventTap, e); CFRelease(e); }
     return 0;
   }
+  if ([c isEqual:@"mouse"]) { // wake without a key: Escape dismisses the password field
+    for (int i = 0; i < 6; i++) { CGEventRef e = CGEventCreateMouseEvent(NULL, kCGEventMouseMoved, CGPointMake(300 + 20 * i, 300), 0); CGEventPost(kCGHIDEventTap, e); CFRelease(e); usleep(50000); }
+    return 0;
+  }
   if ([c isEqual:@"type"]) { // digits from stdin, then Return, as if typed on a keyboard
     static const int kc[] = {29, 18, 19, 20, 21, 23, 22, 26, 28, 25};
     char b[64] = ""; if (!fgets(b, sizeof b, stdin)) return 1;
