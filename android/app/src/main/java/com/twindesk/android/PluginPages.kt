@@ -493,7 +493,8 @@ class PluginSheetActivity : PluginActivity() {
     }
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) { super.onConfigurationChanged(newConfig); place(newConfig) }
     private fun place(c: android.content.res.Configuration) {
-        val m = windowManager.currentWindowMetrics.bounds
+        // currentWindowMetrics is Android 11 and up; Android 10 has the display's own size.
+        val m = if (Build.VERSION.SDK_INT >= 30) windowManager.currentWindowMetrics.bounds else resources.displayMetrics.let { android.graphics.Rect(0, 0, it.widthPixels, it.heightPixels) }
         val match = android.view.WindowManager.LayoutParams.MATCH_PARENT
         if (c.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
             window.setGravity(android.view.Gravity.END); window.setLayout(m.width() / 2, match)
@@ -552,7 +553,7 @@ private class PluginWeb(private val ctx: Context, private val act: PluginActivit
         overScrollMode = WebView.OVER_SCROLL_NEVER
         webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = true // it stays on its page
-            // "Do it": the words go in the page's job box. Pressing Start stays the person's.
+            // "Do it": the words go in the page's job box. Whether it starts is the page's and the computer's to decide.
             override fun onPageFinished(v: WebView, url: String) { val w = words(); if (w.isNotEmpty()) v.evaluateJavascript(jobBox(w), null) }
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse = pluginFile(page, dir, { bridge }, r.url)
             override fun onRenderProcessGone(v: WebView, d: android.webkit.RenderProcessGoneDetail): Boolean { gone = true; (v.context as? android.app.Activity)?.finish(); return true }
