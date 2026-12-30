@@ -4,15 +4,18 @@
 package com.twindesk.android
 
 import android.util.Base64
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import org.json.JSONObject
 
 // One recording and its words. send(q, sound) → whether it went. Main thread only.
 class Talk(private val record: PageRecording, private val send: (Int, ByteArray) -> Boolean, private val changed: () -> Unit = {}) {
-    var ready = false; private set
-    var recording = false; private set // from the tap, the microphone's question included
-    var waiting = false; private set
-    var words = ""; private set
-    var note = ""; private set // why there are no words: denied, failed, none, no link, busy, not allowed, bad, no voice
+    var ready by mutableStateOf(false); private set
+    var recording by mutableStateOf(false); private set // from the tap, the microphone's question included
+    var waiting by mutableStateOf(false); private set
+    var words by mutableStateOf(""); private set
+    var note by mutableStateOf(""); private set // why there are no words: denied, failed, none, no link, busy, not allowed, bad, no voice
     private var q = 0
 
     fun heard(yes: Boolean) { if (ready != yes) { ready = yes; changed() } }

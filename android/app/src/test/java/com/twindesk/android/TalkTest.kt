@@ -20,6 +20,22 @@ class TalkTest {
     private fun talk(mic: Mic = Mic()) = Talk(PageRecording(mic), { q, sound -> sent.add(q to sound); linked })
     private val yes: ((Boolean) -> Unit) -> Unit = { it(true) }
 
+    // The Share screen card is redrawn only for what Compose saw it read: plain fields left Stop on screen.
+    @Test fun theScreenSeesWhatItShows() {
+        val t = talk()
+        val read = mutableSetOf<Any>()
+        val snapshot = androidx.compose.runtime.snapshots.Snapshot.takeSnapshot { read.add(it) }
+        try {
+            snapshot.enter {
+                for (field in listOf<() -> Any>({ t.ready }, { t.recording }, { t.waiting }, { t.words }, { t.note })) {
+                    val before = read.size
+                    field()
+                    assertEquals(before + 1, read.size)
+                }
+            }
+        } finally { snapshot.dispose() }
+    }
+
     @Test fun speakThenTheWordsWaitForAChoice() {
         val mic = Mic(); val t = talk(mic)
         t.heard(true)
