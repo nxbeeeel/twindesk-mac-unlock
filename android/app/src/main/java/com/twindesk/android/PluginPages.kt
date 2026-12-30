@@ -386,7 +386,8 @@ open class PluginActivity : ComponentActivity() {
 
     // Sound for the page (phone.uses "record"): this app's own microphone, asked for the first time a page records.
     var recording by mutableStateOf(false) // said over the page, where the page can't cover it
-    val sound by lazy { PageRecording(PageMic(applicationContext)) { recording = it } }
+    val pageMic by lazy { PageMic(applicationContext) }
+    val sound by lazy { PageRecording(pageMic) { recording = it } }
     private var granted: ((Boolean) -> Unit)? = null
     private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> granted?.invoke(ok); granted = null }
     fun mic(done: (Boolean) -> Unit) {
@@ -605,11 +606,26 @@ private class PluginWeb(private val ctx: Context, private val act: PluginActivit
             "@share" -> { runCatching { act.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, a.str("title", 200)).putExtra(Intent.EXTRA_TEXT, a.str("text", 100_000)), null)) }; ok() }
             "@open" -> { val u = Uri.parse(a.str("url", 2000)); if (u.scheme != "https" || u.host.isNullOrEmpty()) return js(i, "an https address", "null"); runCatching { act.startActivity(Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE)) }; ok() }
             "@voice" -> act.voice { t -> if (t == null) js(i, tr("This phone has no speech service."), "null") else ok(JSONObject().put("text", t).toString()) }
-            "@record" -> act.sound.start({ act.mic(it) }) { why, heard ->
-                when (why) {
-                    "" -> ok(JSONObject().put("audio", heard?.let { Base64.encodeToString(it, Base64.NO_WRAP) }.orEmpty()).put("type", "audio/mp4").toString())
-                    else -> js(i, tr("Couldn’t record"), "null")
+            "@record" -> {
+                val live = a.optBoolean("live") // ADTS can be read while it grows, MPEG-4 can't
+                val type = if (live) "audio/aac" else "audio/mp4"
+                fun sound(b: ByteArray?) = JSONObject().put("audio", b?.let { Base64.encodeToString(it, Base64.NO_WRAP) }.orEmpty()).put("type", type).toString()
+                if (!act.recording) act.pageMic.growing = live
+                val mine = if (act.recording) -1 else ++take
+                act.sound.start({ act.mic(it) }) { why, heard ->
+                    if (why != "busy") take++ // the one that was running is over
+                    when (why) {
+                        "" -> ok(sound(heard))
+                        else -> js(i, tr("Couldn’t record"), "null")
+                    }
                 }
+                if (live) view.postDelayed(object : Runnable {
+                    override fun run() {
+                        if (gone || take != mine) return
+                        act.sound.soFar()?.let { js(-4, "", sound(it)) }
+                        view.postDelayed(this, 2000)
+                    }
+                }, 2000)
             }
             "@recordstop" -> { act.sound.stop(); ok() }
             "@motion" -> { motion?.stop(); motion = if (a.optBoolean("on")) Motion(ctx) { m -> js(-2, "", m) }.also { it.start() } else null; ok() }
@@ -622,6 +638,7 @@ private class PluginWeb(private val ctx: Context, private val act: PluginActivit
     // The page's own way back, or false: then it closes.
     fun goBack(done: (Boolean) -> Unit) { if (gone) done(false) else view.evaluateJavascript("window.__td?__td.back():false") { done(it == "true") } }
     private var shown = false
+    private var take = 0 // counts recordings, so an ended one stops being looked at
 
     private fun js(i: Int, e: String, v: String) { main.post { if (!gone) view.evaluateJavascript("__td($i,${JSONObject.quote(e)},$v)", null) } }
     fun back() {

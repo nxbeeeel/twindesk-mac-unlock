@@ -30,6 +30,17 @@ function page(activation) {
   await done;
   assert.deepStrictEqual(await sound, { audio: 'QUJD', type: 'audio/mp4' });
 
+  // Live: given a function, the app is asked to hand over what there is so far, until the recording ends.
+  const l = page(true), heard = [];
+  const live = l.phone.record((s) => heard.push(s.audio));
+  assert.deepStrictEqual(l.sent[0].a, { live: true });
+  l.td(-4, '', { audio: 'QUI=', type: 'audio/aac' });
+  l.td(l.sent[0].i, '', { audio: 'QUJD', type: 'audio/aac' });
+  await live;
+  l.td(-4, '', { audio: 'late', type: 'audio/aac' });
+  assert.deepStrictEqual(heard, ['QUI=']);
+  assert.match(read('android/app/src/main/java/com/twindesk/android/PluginPages.kt'), /js\(-4, ""/);
+
   // Only from a tap: a page can't start it by itself.
   const quiet = page(false);
   await assert.rejects(quiet.phone.record(), /tap/);

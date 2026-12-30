@@ -7,12 +7,13 @@
 (() => {
   const droid = window.TDPlugin, look = window.__tdLook || {}, waits = new Map(), states = [], moves = new Set(), aways = [];
   const post = droid ? (i, op, a) => droid.call(i, op, a) : (i, op, a) => window.webkit.messageHandlers.TDPlugin.postMessage({ i, op, a });
-  let n = 0, last, had = false, back = null, away = !!look.away;
+  let n = 0, live = null, last, had = false, back = null, away = !!look.away;
   try { delete window.TDPlugin; delete window.__tdLook; } catch (_) { /* stays */ }
   // Its only way out is this one.
   for (const k of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'WebTransport', 'WebSocket', 'EventSource']) try { Object.defineProperty(window, k, { value: undefined }); } catch (_) { /* the page's rules stop it too */ }
   const td = (i, e, v, ...more) => {
     if (i === -1) { last = v; had = true; for (const f of states) f(v); return; }
+    if (i === -4) { if (live) live(v); return; }
     if (i === -3) { away = !!v; for (const f of aways) f(away); return; }
     if (i === -2) { const m = [v, ...more]; for (const f of moves) f(v === null ? null : { rot: m.slice(0, 3), up: m.slice(3, 6), dt: m[6] }); return; }
     const w = waits.get(i);
@@ -48,7 +49,14 @@
       open: (url) => ask('@open', { url: String(url) }), // an https address, in the browser
       voice: () => ask('@voice').then((r) => r.text), // one sentence, spoken: '' if nothing was
       // The sound itself, from a tap until stopRecord() or 45 seconds: {audio: base64, type: 'audio/mp4'}, audio '' if nothing was kept.
-      record: () => (typeof navigator !== 'undefined' && navigator.userActivation && !navigator.userActivation.isActive ? Promise.reject(new Error('record: from a tap only')) : ask('@record')),
+      // Given soFar, Android also calls it about every 2 seconds with all there is so far, and the type is then 'audio/aac' (ADTS) throughout.
+      record: (soFar) => {
+        if (typeof navigator !== 'undefined' && navigator.userActivation && !navigator.userActivation.isActive) return Promise.reject(new Error('record: from a tap only'));
+        if (typeof soFar !== 'function') return ask('@record');
+        live = soFar;
+        const end = () => { if (live === soFar) live = null; };
+        return ask('@record', { live: true }).then((v) => { end(); return v; }, (e) => { end(); throw e; });
+      },
       stopRecord: () => ask('@recordstop'),
       // f({rot, up, dt}): how fast it turns and which way is up, both by the phone's x, y and z; null: no gyroscope. Returns a function that ends it.
       motion: (f) => { moves.add(f); if (moves.size === 1) ask('@motion', { on: true }).catch(() => { moves.delete(f); f(null); }); return () => { if (moves.delete(f) && !moves.size) ask('@motion', { on: false }).catch(() => {}); }; },

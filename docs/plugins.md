@@ -257,7 +257,7 @@ lists it; `TwinDesk.phone.can(name)` says whether it is there. All of it works o
 | `share({title, text})` | the phone's share sheet | `share` |
 | `open(url)` | an https address, in the browser | `open` |
 | `voice()` | one sentence, spoken; `''` if nothing was. Android only: the iPhone's keyboard has dictation | `voice` |
-| `record()` `stopRecord()` | the sound itself. `record()` from a tap; it resolves with `{audio, type}` (base64, `audio/mp4`) after `stopRecord()`, the Stop button TwinDesk shows over the page, or 45 seconds. `audio` is `''` if nothing was kept: the page was closed or left. It fits one message to the computer, and the phone keeps no copy. Android only so far | `record` |
+| `record()` `stopRecord()` | the sound itself. `record()` from a tap; it resolves with `{audio, type}` (base64, `audio/mp4`) after `stopRecord()`, the Stop button TwinDesk shows over the page, or 45 seconds. `audio` is `''` if nothing was kept: the page was closed or left. It fits one message to the computer, and the phone keeps no copy. Given a function, `record(soFar)` also calls it about every 2 seconds with all there is so far, so the words can show while the person speaks; the type is then `audio/aac` (ADTS) throughout, so take both. A phone without this ignores the function. Android only so far | `record` |
 | `motion(fn)` | `fn({rot, up, dt})` up to 80 times a second: the turn in radians since the last one, and which way is up, by the phone's x, y and z. null: no gyroscope. Returns a function that ends it | `motion` |
 
 A picture or a photo: `<input type="file" accept="image/*">`.
