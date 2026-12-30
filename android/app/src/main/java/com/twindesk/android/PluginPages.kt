@@ -361,12 +361,14 @@ fun PluginsPage(core: Core, v: Int) {
     if (core.host != null && core.link.ble) Text(tr("They open while this phone and {name} are on Wi-Fi.", "name" to name), color = pal.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
 }
 
-class PluginActivity : ComponentActivity() {
+open class PluginActivity : ComponentActivity() {
+    protected open val sheet = false // over part of the screen (PluginSheetActivity)
     companion object {
         fun open(ctx: Context, id: String) = ctx.startActivity(Intent(ctx, PluginActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("id", id))
     }
 
     private var web: PluginWeb? = null
+    private var words = "" // for the job box, once ("Do it")
     var away by mutableStateOf(false) // the page on the screen opened without its computer
     private var picked: ValueCallback<Array<Uri>>? = null
     private val pick = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { l -> picked?.onReceiveValue(l.toTypedArray()); picked = null }
@@ -401,6 +403,7 @@ class PluginActivity : ComponentActivity() {
             override fun handleOnBackPressed() { web?.goBack { if (!it) finish() } ?: finish() }
         })
         val id = intent?.getStringExtra("id").orEmpty()
+        if (sheet && savedInstanceState == null) words = intent?.getStringExtra("words").orEmpty()
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContent {
             Theme {
@@ -420,6 +423,9 @@ class PluginActivity : ComponentActivity() {
                     core.pluginPages.fetch(page, { at = it }) { e -> runOnUiThread { if (e.isEmpty()) ready = page else why = e } }
                 }
                 Column(Modifier.fillMaxSize().background(pal.content)) {
+                    if (sheet) Row(Modifier.fillMaxWidth().background(pal.card).padding(horizontal = 8.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End) {
+                        TextButton({ finish() }) { Text(tr("Close"), color = pal.accent) }
+                    }
                     // Opened without its computer: said above it, until that one is back.
                     if (ready != null && away) Text(tr("As it was on {name}. Read-only until it’s connected.", "name" to core.pluginPages.savedFrom(id)), color = pal.muted, fontSize = 13.sp,
                         modifier = Modifier.fillMaxWidth().background(pal.card).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(horizontal = 16.dp, vertical = 8.dp))
@@ -431,7 +437,7 @@ class PluginActivity : ComponentActivity() {
                         val accent = pal.accent.toArgb()
                         androidx.compose.runtime.key(r.ver) {
                             AndroidView(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), factory = { c ->
-                                PluginWeb(c, this@PluginActivity, core, r, dark, accent) { cb -> picked?.onReceiveValue(null); picked = cb; pick.launch("image/*") }.also { web = it }.view
+                                PluginWeb(c, this@PluginActivity, core, r, dark, accent, { words.also { words = "" } }) { cb -> picked?.onReceiveValue(null); picked = cb; pick.launch("image/*") }.also { web = it }.view
                             })
                             DisposableEffect(Unit) { onDispose { web?.destroy(); web = null } }
                         }
@@ -466,6 +472,34 @@ class PluginActivity : ComponentActivity() {
     override fun onStop() { web?.away(); super.onStop() }
 }
 
+// The script that adds the words to the box OpenSkydive Control's page takes a job in (id "task"), and nothing else.
+internal fun jobBox(words: String) = "(function(w){var t=document.getElementById('task');if(t)t.value=(t.value+' '+w).trim()})(${JSONObject.quote(words)})"
+
+// A plugin's page over the lower half of Share screen (the right half while the phone is sideways); the computer's
+// screen goes on showing and being used beside it.
+class PluginSheetActivity : PluginActivity() {
+    companion object {
+        fun open(act: android.app.Activity, id: String, words: String) = act.startActivity(Intent(act, PluginSheetActivity::class.java).putExtra("id", id).putExtra("words", words))
+    }
+
+    override val sheet = true
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
+        place(resources.configuration)
+    }
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) { super.onConfigurationChanged(newConfig); place(newConfig) }
+    private fun place(c: android.content.res.Configuration) {
+        val m = windowManager.currentWindowMetrics.bounds
+        val match = android.view.WindowManager.LayoutParams.MATCH_PARENT
+        if (c.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
+            window.setGravity(android.view.Gravity.END); window.setLayout(m.width() / 2, match)
+        } else {
+            window.setGravity(android.view.Gravity.BOTTOM); window.setLayout(match, m.height() / 2)
+        }
+    }
+}
+
 private val none get() = WebResourceResponse("text/plain", "utf-8", 404, "Not found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
 // Every request of a plugin's page ends here: its own files, or nothing.
 internal fun pluginFile(page: PluginPages.Page, dir: File, bridge: () -> ByteArray, u: Uri, head: String = ""): WebResourceResponse {
@@ -486,7 +520,7 @@ internal fun pluginFile(page: PluginPages.Page, dir: File, bridge: () -> ByteArr
 
 // One plugin's page in a web view.
 @SuppressLint("SetJavaScriptEnabled", "ViewConstructor")
-private class PluginWeb(private val ctx: Context, private val act: PluginActivity, private val core: Core, private val page: PluginPages.Page, private val dark: Boolean, private val accent: Int, private val choose: (ValueCallback<Array<Uri>>) -> Unit) {
+private class PluginWeb(private val ctx: Context, private val act: PluginActivity, private val core: Core, private val page: PluginPages.Page, private val dark: Boolean, private val accent: Int, private val words: () -> String, private val choose: (ValueCallback<Array<Uri>>) -> Unit) {
     private val main = Handler(Looper.getMainLooper())
     private val origin = "https://${page.id}.plugin.invalid" // answered here, never asked of a network
     private val dir = core.pluginPages.dir(page)
@@ -515,6 +549,8 @@ private class PluginWeb(private val ctx: Context, private val act: PluginActivit
         overScrollMode = WebView.OVER_SCROLL_NEVER
         webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = true // it stays on its page
+            // "Do it": the words go in the page's job box. Pressing Start stays the person's.
+            override fun onPageFinished(v: WebView, url: String) { val w = words(); if (w.isNotEmpty()) v.evaluateJavascript(jobBox(w), null) }
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse = pluginFile(page, dir, { bridge }, r.url)
             override fun onRenderProcessGone(v: WebView, d: android.webkit.RenderProcessGoneDetail): Boolean { gone = true; (v.context as? android.app.Activity)?.finish(); return true }
         }

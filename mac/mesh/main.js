@@ -1247,6 +1247,8 @@ app.whenReady().then(() => {
       svc.nowPlaying.unit(u);
       svc.remotes.unit(u);
       svc.anyPhone.unit(u);
+      // Talk in that phone's Share screen: its recording to words through FluidVoice here, only while this Mac takes input.
+      new (require('../../shared/voice-words.js').VoiceWords)({ link: u.link, allowed: () => settings.sharing.remote !== false && !!svc.input.enabled() });
       if (svc.deck) svc.deck.add(u.link); // that phone's Deck runs here
       // What plays on this Mac, for that phone's Media page and its media notification (shared/pcnow.js).
       const now = new PcNow({ server: u.link, key: (code) => {

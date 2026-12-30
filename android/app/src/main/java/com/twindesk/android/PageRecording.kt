@@ -49,18 +49,19 @@ class PageRecording(private val mic: Mic, private val changed: (Boolean) -> Unit
 }
 
 // The phone's microphone, to AAC small enough for one message to the computer: mono, 16 kHz, 45 seconds at most.
-class PageMic(private val ctx: Context) : PageRecording.Mic {
+class PageMic(private val ctx: Context, private val name: String = PAGE) : PageRecording.Mic {
     companion object {
         private const val SECONDS = 45
         private const val MOST = 170_000 // bytes: base64 of it still fits a plugin message (256 KB)
-        fun file(ctx: Context) = File(ctx.cacheDir, "page-recording.m4a")
+        private const val PAGE = "page-recording.m4a"
+        fun file(ctx: Context, name: String = PAGE) = File(ctx.cacheDir, name)
     }
 
     private var recorder: MediaRecorder? = null
     private var full = false
 
     override fun start(limit: () -> Unit): Boolean {
-        file(ctx).delete()
+        file(ctx, name).delete()
         full = false
         @Suppress("DEPRECATION")
         val r = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(ctx) else MediaRecorder()
@@ -73,14 +74,14 @@ class PageMic(private val ctx: Context) : PageRecording.Mic {
             r.setAudioEncodingBitRate(24_000)
             r.setMaxDuration(SECONDS * 1000)
             r.setMaxFileSize(MOST.toLong())
-            r.setOutputFile(file(ctx).path)
+            r.setOutputFile(file(ctx, name).path)
             r.setOnInfoListener { _, what, _ ->
                 if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED || what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED) { full = true; limit() }
             }
             r.prepare()
             r.start()
             recorder = r
-        }.onFailure { r.release(); file(ctx).delete() }.isSuccess
+        }.onFailure { r.release(); file(ctx, name).delete() }.isSuccess
     }
 
     override fun stop(): ByteArray? {
@@ -89,7 +90,7 @@ class PageMic(private val ctx: Context) : PageRecording.Mic {
         // At the limit it has stopped by itself, and saying so again throws: the file is whole all the same.
         val whole = runCatching { r.stop() }.isSuccess || full
         r.release()
-        val f = file(ctx)
+        val f = file(ctx, name)
         val sound = if (whole) runCatching { f.readBytes() }.getOrNull()?.takeIf { it.size in 1..MOST + 10_000 } else null
         f.delete()
         return sound

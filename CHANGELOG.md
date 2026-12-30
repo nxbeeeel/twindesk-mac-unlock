@@ -11,6 +11,7 @@ Everyone who sent code, reported a problem or tested is thanked under their vers
 
 ## Unreleased
 
+- **Talk in Share screen** (Android to Mac, with FluidVoice on the Mac): speak, read the words, then Type it (never presses Enter), or Do it to put them in OpenSkydive Control's job box, over part of the screen. Shown only when FluidVoice answers and the Mac takes this phone's input.
 - **A plugin's page can record sound** on Android (`phone.uses: "record"`), from a tap, with a Stop button TwinDesk shows over the page.
 
 ## Released

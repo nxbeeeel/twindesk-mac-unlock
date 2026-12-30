@@ -315,6 +315,12 @@
       REMOTE_KEY_DOWN: 'remote.kd', // {code} (KeyboardEvent.code)
       REMOTE_KEY_UP: 'remote.ku', // {code}
       REMOTE_TEXT: 'remote.text', // {text}: characters no key here types (Cyrillic, accents…), typed as they are; only while remote.state says text
+      // Talk in the phone's Share screen (shared/voice-words.js, Talk.kt): FluidVoice on the computer turns a
+      // recording into words (Mac). A computer without it never answers voice.ask, so the phone shows no Talk.
+      VOICE_ASK: 'voice.ask', // phone->computer {}: can a recording become words here now (answered by voice.state)
+      VOICE_STATE: 'voice.state', // computer->phone {ready}: FluidVoice answers there and this phone may control it
+      VOICE_HEAR: 'voice.hear', // phone->computer {q, audio}: an m4a in base64 (at most 240000 characters)
+      VOICE_WORDS: 'voice.words', // computer->phone {q, text} | {q, e: 'not allowed'|'busy'|'bad'|'no voice'}
       // The Deck (shared/deck.js): a phone's or web device's buttons that this computer runs.
       PERF_ASK: 'perf.ask', // phone->computer {}: how busy it is, once (its dev.state said perf: 1; shared/perf.js)
       PERF: 'perf', // computer->phone {cpu?, ram?, memTotal, temp?, disk?, net?, battery?, charging?}

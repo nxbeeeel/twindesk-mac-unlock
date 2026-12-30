@@ -1858,5 +1858,15 @@
   "Open TwinDesk on the other device, on this network or in Bluetooth range": "Otwórz TwinDesk na drugim urządzeniu w tej sieci lub w zasięgu Bluetooth",
   "Phones": "Telefony",
   "Phones, tablets and TVs nearby can find this one": "Pobliskie telefony, tablety i telewizory mogą znaleźć to urządzenie",
-  "Your launcher may take a moment to show it, or put it back in the app list": "Launcher może potrzebować chwili, by ją pokazać, lub przenieść ją na listę aplikacji"
+  "Your launcher may take a moment to show it, or put it back in the app list": "Launcher może potrzebować chwili, by ją pokazać, lub przenieść ją na listę aplikacji",
+  "Allow the microphone for TwinDesk to use Talk.": "Zezwól TwinDesk na mikrofon, aby używać funkcji Mów.",
+  "Do it": "Zrób to",
+  "FluidVoice didn’t answer on {name}.": "FluidVoice na {name} nie odpowiedział.",
+  "FluidVoice is busy. Try again.": "FluidVoice jest zajęty. Spróbuj ponownie.",
+  "No words were heard. Try again.": "Nie usłyszano żadnych słów. Spróbuj ponownie.",
+  "Talk": "Mów",
+  "The microphone couldn’t start.": "Nie udało się uruchomić mikrofonu.",
+  "Turning it into words": "Zamieniam na tekst",
+  "Type it": "Wpisz to",
+  "{name} isn’t taking input from this phone now.": "{name} nie przyjmuje teraz wprowadzania z tego telefonu."
 }

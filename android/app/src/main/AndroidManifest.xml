@@ -220,6 +220,13 @@
         </receiver>
         <!-- A plugin's page (PluginPages.kt) -->
         <activity
+            android:name=".PluginSheetActivity"
+            android:exported="false"
+            android:label="TwinDesk"
+            android:theme="@style/Theme.TwinDesk.Sheet"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboard|keyboardHidden|navigation|uiMode"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name=".PluginActivity"
             android:exported="false"
             android:label="TwinDesk"

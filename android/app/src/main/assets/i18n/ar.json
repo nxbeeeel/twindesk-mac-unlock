@@ -1858,5 +1858,15 @@
   "Open TwinDesk on the other device, on this network or in Bluetooth range": "افتح TwinDesk على الجهاز الآخر على هذه الشبكة أو ضمن نطاق Bluetooth",
   "Phones": "الهواتف",
   "Phones, tablets and TVs nearby can find this one": "يمكن للهواتف والأجهزة اللوحية وأجهزة التلفاز القريبة العثور على هذا الجهاز",
-  "Your launcher may take a moment to show it, or put it back in the app list": "قد تستغرق شاشتك الرئيسية لحظة لإظهارها، أو تعيدها إلى قائمة التطبيقات"
+  "Your launcher may take a moment to show it, or put it back in the app list": "قد تستغرق شاشتك الرئيسية لحظة لإظهارها، أو تعيدها إلى قائمة التطبيقات",
+  "Allow the microphone for TwinDesk to use Talk.": "اسمح لـ TwinDesk باستخدام الميكروفون لميزة التحدث.",
+  "Do it": "نفّذه",
+  "FluidVoice didn’t answer on {name}.": "لم يرد FluidVoice على {name}.",
+  "FluidVoice is busy. Try again.": "FluidVoice مشغول. حاول مرة أخرى.",
+  "No words were heard. Try again.": "لم تُسمع أي كلمات. حاول مرة أخرى.",
+  "Talk": "تحدّث",
+  "The microphone couldn’t start.": "تعذّر تشغيل الميكروفون.",
+  "Turning it into words": "جارٍ تحويله إلى كلمات",
+  "Type it": "اكتبه",
+  "{name} isn’t taking input from this phone now.": "{name} لا يقبل الإدخال من هذا الهاتف الآن."
 }

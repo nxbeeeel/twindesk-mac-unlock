@@ -1257,6 +1257,8 @@ app.whenReady().then(() => {
     return svc.phoneRemote;
   };
   svc.remote = () => svc.phoneRemote || null;
+  // Talk in the phone's Share screen: its recording to words through FluidVoice here, only while this Mac takes its input.
+  new (require('../shared/voice-words.js').VoiceWords)({ link: peer, allowed: () => settings.sharing.remote !== false && !!svc.input.enabled() });
   peer.on(`t:${P.T.REMOTE_HELLO}`, () => !svc.phoneRemote && peer.current && P.isPhoneOs(peer.current.os)
     && peer.sendToClient({ t: P.T.REMOTE_STATE, allowed: false, off: true, why: 'Remote is off on this computer: turn it on in TwinDesk’s Remote page there', voice: false, voiceWhy: P.KEYBOARD_OFF }));
   svc.loadRemote();

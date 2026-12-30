@@ -111,6 +111,7 @@ class Core private constructor(val ctx: Context) : Link.Events {
     val shortcuts = Shortcuts(this)
     val kvm = Kvm(this)
     val deck = Deck(this) // the Deck: buttons here the computer runs (only when it offers it)
+    val voice = Voice(this) // Talk in Share screen (Talk.kt): nothing runs until it is asked
     val pluginPages = PluginPages(this) // pages of the plugins on the computer (only when it offers one)
     val remote = Remote(this) // this phone as the computer's touchpad, keyboard and gamepad (the Remote page)
     // …and as a Bluetooth gamepad for any computer: made only when it's on or the Remote page asks.
@@ -150,7 +151,7 @@ class Core private constructor(val ctx: Context) : Link.Events {
     // shown and its features hear nothing from the computer.
     val modulesAtStart: Set<String> = Modules.off(store)
     fun moduleOn(id: String) = id in Modules.FIXED || id !in modulesAtStart
-    private val features: List<Feature> = listOf(pluginPages, net, sync, clip, notifs, files, fclip, info, apps, wake, adb, pointer, flickIn, input, drive, pcApps, screen, macSound, shortcuts, kvm, remote, hub, share, phoneDrive, sound, mirror, shots, nowPlaying, rezume, dev, mesh, pcMedia, deck, tether, phoneNet, drop, unlock, phoneKey, debugLog, pcPerf, wakePc)
+    private val features: List<Feature> = listOf(pluginPages, net, sync, clip, notifs, files, fclip, info, apps, wake, adb, pointer, flickIn, input, drive, pcApps, screen, macSound, shortcuts, kvm, remote, hub, share, phoneDrive, sound, mirror, shots, nowPlaying, rezume, dev, mesh, pcMedia, deck, tether, phoneNet, drop, unlock, phoneKey, debugLog, pcPerf, wakePc, voice)
         .filter { f ->
             when (f) {
                 clip, fclip -> moduleOn("clipboard")

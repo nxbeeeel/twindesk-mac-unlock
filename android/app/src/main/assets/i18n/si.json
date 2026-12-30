@@ -1858,5 +1858,15 @@
   "Open TwinDesk on the other device, on this network or in Bluetooth range": "මෙම ජාලයේ හෝ Bluetooth පරාසයේ අනෙක් උපාංගයේ TwinDesk විවෘත කරන්න",
   "Phones": "දුරකථන",
   "Phones, tablets and TVs nearby can find this one": "අවට දුරකථන, ටැබ්ලට් සහ රූපවාහිනීවලට මෙය සොයාගත හැක",
-  "Your launcher may take a moment to show it, or put it back in the app list": "දියත්කරණයට එය පෙන්වීමට මොහොතක් ගත විය හැක, නැතහොත් එය යෙදුම් ලැයිස්තුවට ආපසු දැමිය හැක"
+  "Your launcher may take a moment to show it, or put it back in the app list": "දියත්කරණයට එය පෙන්වීමට මොහොතක් ගත විය හැක, නැතහොත් එය යෙදුම් ලැයිස්තුවට ආපසු දැමිය හැක",
+  "Allow the microphone for TwinDesk to use Talk.": "කතා කිරීම භාවිත කිරීමට TwinDesk වෙත මයික්‍රොෆෝනය ඉඩ දෙන්න.",
+  "Do it": "එය කරන්න",
+  "FluidVoice didn’t answer on {name}.": "{name} හි FluidVoice පිළිතුරු දුන්නේ නැත.",
+  "FluidVoice is busy. Try again.": "FluidVoice කාර්යබහුලයි. නැවත උත්සාහ කරන්න.",
+  "No words were heard. Try again.": "වචන කිසිවක් ඇසුණේ නැත. නැවත උත්සාහ කරන්න.",
+  "Talk": "කතා කරන්න",
+  "The microphone couldn’t start.": "මයික්‍රොෆෝනය ආරම්භ කළ නොහැකි විය.",
+  "Turning it into words": "වචන බවට හරවමින්",
+  "Type it": "ටයිප් කරන්න",
+  "{name} isn’t taking input from this phone now.": "{name} දැන් මෙම දුරකථනයෙන් ආදාන භාර නොගනී."
 }

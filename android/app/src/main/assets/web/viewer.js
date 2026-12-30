@@ -422,6 +422,9 @@
       case 'keyboard':
         if (msg.on) { kbd.value = ''; sent = ''; kbd.focus(); } else kbd.blur();
         break;
+      case 'type': // Talk's "Type it"
+        typeWords(String(msg.text || ''));
+        break;
       default: break;
     }
   };
@@ -1084,6 +1087,21 @@
     send({ t: 'in.kd', code, mods: shift ? 1 : 0 });
     send({ t: 'in.ku', code });
     if (shift) send({ t: 'in.ku', code: 'ShiftLeft' });
+  }
+  // Talk's words, typed as the soft keyboard types, a few at a time. One plain line: Enter is never pressed.
+  let toType = '';
+  function typeWords(text) {
+    const idle = !toType;
+    toType += text.replace(/\s+/g, ' ').replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\u2026/g, '...').replace(/[\u2013\u2014]/g, '-');
+    if (idle) typeSome();
+  }
+  function typeSome() {
+    for (const ch of toType.slice(0, 16)) {
+      const k = keyFor(ch);
+      if (k) tap(k.code, k.shift);
+    }
+    toType = toType.slice(16);
+    if (toType) setTimeout(typeSome, 30);
   }
   // The soft keyboard composes in the field ("h", "he", "hel", then autocorrect) and that can't be
   // prevented: what's sent is the difference from what was sent before, and the field is emptied

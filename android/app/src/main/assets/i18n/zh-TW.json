@@ -1858,5 +1858,15 @@
   "Open TwinDesk on the other device, on this network or in Bluetooth range": "在此網路中或藍牙範圍內的另一部裝置上開啟 TwinDesk",
   "Phones": "手機",
   "Phones, tablets and TVs nearby can find this one": "附近的手機、平板和電視可以找到此裝置",
-  "Your launcher may take a moment to show it, or put it back in the app list": "啟動器可能需要片刻才會顯示，或將其放回 App 列表"
+  "Your launcher may take a moment to show it, or put it back in the app list": "啟動器可能需要片刻才會顯示，或將其放回 App 列表",
+  "Allow the microphone for TwinDesk to use Talk.": "請允許 TwinDesk 使用麥克風，才能用語音。",
+  "Do it": "執行",
+  "FluidVoice didn’t answer on {name}.": "{name} 上的 FluidVoice 沒有回應。",
+  "FluidVoice is busy. Try again.": "FluidVoice 忙碌中。請再試一次。",
+  "No words were heard. Try again.": "沒有聽到任何話。請再試一次。",
+  "Talk": "說話",
+  "The microphone couldn’t start.": "無法啟動麥克風。",
+  "Turning it into words": "正在轉成文字",
+  "Type it": "輸入",
+  "{name} isn’t taking input from this phone now.": "{name} 現在不接受這支手機的輸入。"
 }

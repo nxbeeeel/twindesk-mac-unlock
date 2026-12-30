@@ -1858,5 +1858,15 @@
   "Open TwinDesk on the other device, on this network or in Bluetooth range": "이 네트워크나 Bluetooth 범위 안의 다른 기기에서 TwinDesk를 여세요",
   "Phones": "휴대폰",
   "Phones, tablets and TVs nearby can find this one": "주변의 휴대폰, 태블릿, TV가 이 기기를 찾을 수 있습니다",
-  "Your launcher may take a moment to show it, or put it back in the app list": "런처에 표시되기까지 잠시 걸리거나 앱 목록으로 돌아갈 수 있습니다"
+  "Your launcher may take a moment to show it, or put it back in the app list": "런처에 표시되기까지 잠시 걸리거나 앱 목록으로 돌아갈 수 있습니다",
+  "Allow the microphone for TwinDesk to use Talk.": "말하기를 사용하려면 TwinDesk에 마이크를 허용하세요.",
+  "Do it": "실행하기",
+  "FluidVoice didn’t answer on {name}.": "{name}의 FluidVoice가 응답하지 않았습니다.",
+  "FluidVoice is busy. Try again.": "FluidVoice가 사용 중입니다. 다시 시도하세요.",
+  "No words were heard. Try again.": "들린 말이 없습니다. 다시 시도하세요.",
+  "Talk": "말하기",
+  "The microphone couldn’t start.": "마이크를 시작할 수 없습니다.",
+  "Turning it into words": "글자로 바꾸는 중",
+  "Type it": "입력하기",
+  "{name} isn’t taking input from this phone now.": "{name}에서 지금은 이 휴대전화의 입력을 받지 않습니다."
 }

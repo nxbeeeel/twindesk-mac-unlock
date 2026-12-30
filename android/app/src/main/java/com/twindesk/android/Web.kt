@@ -504,6 +504,9 @@ class Screen(core: Core) : Feature(core) {
         core.changed()
     }
 
+    // Talk's "Type it": by the viewer's own keys, never Enter (viewer.js).
+    fun type(text: String) { host?.post(msg("type", "text" to text)) }
+
     fun keyboard(on: Boolean) {
         host?.post(msg("keyboard", "on" to on))
         host?.keyboard(on)

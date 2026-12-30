@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -33,11 +34,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.DisposableEffect
@@ -99,8 +106,17 @@ class ViewerActivity : ComponentActivity() {
             }
         }
         val rail = MirrorRail(this).headless() // Auto-rotate and Screenshot, in the bar below
-        setContent { Theme { Viewer(core, h, started, rail) { finish() } } }
+        setContent { Theme { Viewer(core, h, started, rail, ::mic) { finish() } } }
         Fold.stand(this, lower = false)
+    }
+
+    // Talk's microphone, asked for the first time it is used.
+    private var granted: ((Boolean) -> Unit)? = null
+    private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> granted?.invoke(ok); granted = null }
+    private fun mic(done: (Boolean) -> Unit) {
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) return done(true)
+        granted = done
+        askMic.launch(android.Manifest.permission.RECORD_AUDIO)
     }
 
     override fun onStart() {
@@ -130,6 +146,7 @@ class ViewerActivity : ComponentActivity() {
         started = false
         host?.view?.removeCallbacks(resize)
         Core.get(this).screen.previewSheet(false)
+        Core.get(this).voice.talk.cancel() // no recording out of sight
         host?.let { Core.get(this).screen.detach(it) }
         attached = false
         viewport = null
@@ -144,7 +161,7 @@ class ViewerActivity : ComponentActivity() {
 
 @OptIn(ExperimentalLayoutApi::class)
 @androidx.compose.runtime.Composable
-private fun Viewer(core: Core, host: WebHost, started: Boolean, rail: MirrorRail, close: () -> Unit) {
+private fun Viewer(core: Core, host: WebHost, started: Boolean, rail: MirrorRail, mic: ((Boolean) -> Unit) -> Unit, close: () -> Unit) {
     val v by core.version.collectAsState()
     @Suppress("UNUSED_EXPRESSION") v
     var bar by remember { mutableStateOf(true) }
@@ -186,6 +203,13 @@ private fun Viewer(core: Core, host: WebHost, started: Boolean, rail: MirrorRail
         if (pad != null && started) core.remote.attach(pad, "gamepad")
         onDispose { pad?.let { core.remote.detach(it) } }
     }
+    // Talk: only while the computer says it can, asked again as it shows (FluidVoice may be opened or quit).
+    val talk = core.voice.talk
+    LaunchedEffect(started, s.sharing, s.inputOn) {
+        if (!started || !s.sharing) return@LaunchedEffect talk.heard(false)
+        while (true) { core.voice.ask(); delay(10_000) }
+    }
+    LaunchedEffect(talk.waiting) { if (talk.waiting) { delay(45_000); talk.timedOut() } }
     LaunchedEffect(bar, s.spaceNote, canUnlock) {
         if (bar && s.spaceNote.isEmpty() && !canUnlock) { delay(4000); bar = false }
     }
@@ -249,6 +273,12 @@ private fun Viewer(core: Core, host: WebHost, started: Boolean, rail: MirrorRail
                         ) { Text(tr("Displays & desktops"), color = Color.White) }
                     }
                     TextButton(onClick = { keyboardAsked = !keyboard; s.keyboard(keyboardAsked); bar = true }) { Text(if (keyboard) tr("Hide keyboard") else tr("Keyboard"), color = Color.White) }
+                    if (talk.ready && s.sharing && !talk.recording && !talk.waiting) {
+                        TextButton(onClick = { talk.tap(mic); bar = true }) {
+                            Icon(Ico.mic, null, tint = Color.White, modifier = Modifier.padding(end = 6.dp).size(18.dp))
+                            Text(tr("Talk"), color = Color.White)
+                        }
+                    }
                     if (padSetting) {
                         if (padOn) FilledTonalButton(onClick = { padShown = false; bar = true }) { Text(tr("Gamepad")) }
                         else TextButton(onClick = { padShown = true; bar = false }) { Text(tr("Gamepad"), color = Color.White) }
@@ -291,6 +321,12 @@ private fun Viewer(core: Core, host: WebHost, started: Boolean, rail: MirrorRail
                 )
             }
         }
+        TalkCard(
+            talk, name, mic,
+            typeIt = { talk.take()?.let { s.type(it) } },
+            doIt = if (core.pluginPages.pages.any { it.id == DO_IT }) ({ talk.take()?.let { PluginSheetActivity.open(activity, DO_IT, it) } }) else null,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
+        )
         if (overview && sheetReady) {
             Box(Modifier.fillMaxSize().zIndex(2f)) {
                 DesktopOverview(
@@ -309,6 +345,36 @@ private fun Viewer(core: Core, host: WebHost, started: Boolean, rail: MirrorRail
                     onMode = { s.pick(it) },
                 )
             }
+        }
+    }
+}
+
+private const val DO_IT = "openskydive-control" // the plugin "Do it" hands the words to
+
+// Recording, then the words with what to do with them. Nothing is typed or done until a button says so.
+@androidx.compose.runtime.Composable
+private fun TalkCard(talk: Talk, name: String, mic: ((Boolean) -> Unit) -> Unit, typeIt: () -> Unit, doIt: (() -> Unit)?, modifier: Modifier) {
+    if (!talk.recording && !talk.waiting && talk.words.isEmpty() && talk.note.isEmpty()) return
+    Column(modifier.widthIn(max = 520.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xE6202124)).padding(horizontal = 16.dp, vertical = 10.dp)) {
+        val line = when {
+            talk.recording -> "● " + tr("Recording")
+            talk.waiting -> tr("Turning it into words")
+            talk.words.isNotEmpty() -> talk.words
+            talk.note == "denied" -> tr("Allow the microphone for TwinDesk to use Talk.")
+            talk.note == "failed" -> tr("The microphone couldn’t start.")
+            talk.note == "none" -> tr("No words were heard. Try again.")
+            talk.note == "busy" -> tr("FluidVoice is busy. Try again.")
+            talk.note == "not allowed" -> tr("{name} isn’t taking input from this phone now.", "name" to name)
+            else -> tr("FluidVoice didn’t answer on {name}.", "name" to name)
+        }
+        Text(line, color = Color.White, fontSize = 15.sp, modifier = Modifier.heightIn(max = 120.dp).verticalScroll(rememberScrollState()))
+        Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (talk.recording) Button(onClick = { talk.tap(mic) }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC62828), contentColor = Color.White)) { Text(tr("Stop")) }
+            if (talk.words.isNotEmpty()) {
+                FilledTonalButton(onClick = typeIt) { Text(tr("Type it")) }
+                if (doIt != null) FilledTonalButton(onClick = doIt) { Text(tr("Do it")) }
+            }
+            TextButton(onClick = { talk.cancel() }) { Text(if (talk.note.isEmpty()) tr("Cancel") else tr("Close"), color = Color.White) }
         }
     }
 }
