@@ -12,6 +12,8 @@ const { VoiceWords } = require('../voice-words.js');
 const T = P.T;
 const m4a = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypM4A '), Buffer.alloc(40)]).toString('base64');
 
+const adts = Buffer.concat([Buffer.from([0xff, 0xf1, 0x60, 0x40]), Buffer.alloc(40)]).toString('base64');
+
 const wait = async (ok) => { for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 5)); assert.ok(ok(), 'timed out'); };
 
 function link(os = 'android') {
@@ -44,7 +46,7 @@ function link(os = 'android') {
   const hear = async (q, audio = m4a) => { const n = phone.sent.length; phone.say(T.VOICE_HEAR, { q, audio }); await wait(() => phone.sent.length > n); return phone.sent[n]; };
 
   // There, and this phone may control the computer: Talk is offered. Nothing is sent to FluidVoice to find out.
-  assert.deepStrictEqual(await ask(), { t: T.VOICE_STATE, ready: true });
+  assert.deepStrictEqual(await ask(), { t: T.VOICE_STATE, ready: true, live: true });
   assert.strictEqual(got.length, 0);
 
   // The words come back as one plain line: no newline (nothing presses Enter), no direction overrides.
@@ -53,7 +55,7 @@ function link(os = 'android') {
 
   // Not allowed to control it: no Talk, and a recording sent anyway goes nowhere.
   may = false;
-  assert.deepStrictEqual(await ask(), { t: T.VOICE_STATE, ready: false });
+  assert.deepStrictEqual(await ask(), { t: T.VOICE_STATE, ready: false, live: true });
   assert.deepStrictEqual(await hear(2), { t: T.VOICE_WORDS, q: 2, e: 'not allowed' });
   assert.strictEqual(got.length, 1);
   may = true;
@@ -72,13 +74,25 @@ function link(os = 'android') {
   const n = phone.sent.length;
   phone.say(T.VOICE_HEAR, { q: 6, audio: m4a });
   await wait(() => release);
-  other.say(T.VOICE_HEAR, { q: 7, audio: m4a });
+  // A live look is skipped while one is in hand. A final one waits its turn: it is never refused.
+  other.say(T.VOICE_HEAR, { q: 7, audio: adts, live: true });
   await wait(() => other.sent.length === 1);
   assert.deepStrictEqual(other.sent[0], { t: T.VOICE_WORDS, q: 7, e: 'busy' });
-  release();
-  await wait(() => phone.sent.length > n);
-  assert.strictEqual(phone.sent[n].text, 'open Safari please');
+  other.say(T.VOICE_HEAR, { q: 70, audio: adts });
+  await new Promise((r) => setTimeout(r, 30));
+  assert.strictEqual(got.length, 2, 'still one at a time');
+  assert.strictEqual(other.sent.length, 1);
   hold = null;
+  release();
+  await wait(() => phone.sent.length > n && other.sent.length === 2);
+  assert.strictEqual(phone.sent[n].text, 'open Safari please');
+  assert.deepStrictEqual(other.sent[1], { t: T.VOICE_WORDS, q: 70, text: 'open Safari please' });
+
+  // What is there so far of an ADTS recording is heard too, under its own name and the same limit.
+  assert.strictEqual((await hear(71, adts)).text, 'open Safari please');
+  assert.deepStrictEqual(got[got.length - 1].body, { audioBase64: adts, filename: 'voice.aac' });
+  assert.strictEqual((await hear(72, adts + 'A'.repeat(240000))).e, 'bad');
+  got.pop();
 
   // Control taken away, or another device in that place, while it listened: the words are not handed over.
   hold = (end) => { may = false; end(); };
@@ -87,7 +101,7 @@ function link(os = 'android') {
   hold = (end) => { phone.current = { os: 'android' }; end(); };
   const before = phone.sent.length;
   phone.say(T.VOICE_HEAR, { q: 9, audio: m4a });
-  await wait(() => got.length === 4);
+  await wait(() => got.length === 5);
   await new Promise((r) => setTimeout(r, 60));
   assert.strictEqual(phone.sent.length, before, 'the device that came after hears nothing');
   hold = null;
@@ -98,7 +112,7 @@ function link(os = 'android') {
   reply = { status: 200, body: 'x'.repeat(300 * 1024) };
   assert.strictEqual((await hear(11)).e, 'no voice');
   await new Promise((r) => fluid.close(r));
-  assert.deepStrictEqual(await ask(), { t: T.VOICE_STATE, ready: false });
+  assert.deepStrictEqual(await ask(), { t: T.VOICE_STATE, ready: false, live: true });
   assert.strictEqual((await hear(12)).e, 'no voice');
 
   // A computer on that session, or nobody, is never answered.

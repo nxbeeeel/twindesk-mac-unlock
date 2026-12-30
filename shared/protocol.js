@@ -318,8 +318,8 @@
       // Talk in the phone's Share screen (shared/voice-words.js, Talk.kt): FluidVoice on the computer turns a
       // recording into words (Mac). A computer without it never answers voice.ask, so the phone shows no Talk.
       VOICE_ASK: 'voice.ask', // phone->computer {}: can a recording become words here now (answered by voice.state)
-      VOICE_STATE: 'voice.state', // computer->phone {ready}: FluidVoice answers there and this phone may control it
-      VOICE_HEAR: 'voice.hear', // phone->computer {q, audio}: an m4a in base64 (at most 240000 characters)
+      VOICE_STATE: 'voice.state', // computer->phone {ready, live}: FluidVoice answers there and this phone may control it; live: ADTS is taken too
+      VOICE_HEAR: 'voice.hear', // phone->computer {q, audio, live}: an m4a or AAC ADTS in base64 (at most 240000 characters)
       VOICE_WORDS: 'voice.words', // computer->phone {q, text} | {q, e: 'not allowed'|'busy'|'bad'|'no voice'}
       // The Deck (shared/deck.js): a phone's or web device's buttons that this computer runs.
       PERF_ASK: 'perf.ask', // phone->computer {}: how busy it is, once (its dev.state said perf: 1; shared/perf.js)

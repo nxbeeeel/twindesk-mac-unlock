@@ -11,6 +11,7 @@ class PageRecording(private val mic: Mic, private val changed: (Boolean) -> Unit
     interface Mic {
         fun start(limit: () -> Unit): Boolean // limit: the longest it may be was reached
         fun stop(): ByteArray? // what was said, or null; either way the file is gone
+        fun soFar(): ByteArray? = null // while running, only for a format that can be read as it grows
     }
 
     private var waiting: ((String, ByteArray?) -> Unit)? = null
@@ -31,6 +32,7 @@ class PageRecording(private val mic: Mic, private val changed: (Boolean) -> Unit
         }
     }
 
+    fun soFar(): ByteArray? = if (running) mic.soFar() else null
     fun stop() = finish(true)
     fun cancel() = finish(false) // the page went: nothing is handed over
 
@@ -49,6 +51,7 @@ class PageRecording(private val mic: Mic, private val changed: (Boolean) -> Unit
 }
 
 // The phone's microphone, to AAC small enough for one message to the computer: mono, 16 kHz, 45 seconds at most.
+// m4a, or ADTS when growing is set (Talk, for a computer that takes it): that one can be read while it records.
 class PageMic(private val ctx: Context, private val name: String = PAGE) : PageRecording.Mic {
     companion object {
         private const val SECONDS = 45
@@ -59,15 +62,18 @@ class PageMic(private val ctx: Context, private val name: String = PAGE) : PageR
 
     private var recorder: MediaRecorder? = null
     private var full = false
+    var growing = false // for the next recording
+    private var adts = false // the one running
 
     override fun start(limit: () -> Unit): Boolean {
         file(ctx, name).delete()
         full = false
+        adts = growing
         @Suppress("DEPRECATION")
         val r = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(ctx) else MediaRecorder()
         return runCatching {
             r.setAudioSource(MediaRecorder.AudioSource.MIC)
-            r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            r.setOutputFormat(if (adts) MediaRecorder.OutputFormat.AAC_ADTS else MediaRecorder.OutputFormat.MPEG_4)
             r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
             r.setAudioChannels(1)
             r.setAudioSamplingRate(16_000)
@@ -84,15 +90,18 @@ class PageMic(private val ctx: Context, private val name: String = PAGE) : PageR
         }.onFailure { r.release(); file(ctx, name).delete() }.isSuccess
     }
 
+    private fun read() = runCatching { file(ctx, name).readBytes() }.getOrNull()?.takeIf { it.size in 1..MOST + 10_000 }
+
+    override fun soFar(): ByteArray? = if (adts && recorder != null) read() else null
+
     override fun stop(): ByteArray? {
         val r = recorder ?: return null
         recorder = null
         // At the limit it has stopped by itself, and saying so again throws: the file is whole all the same.
         val whole = runCatching { r.stop() }.isSuccess || full
         r.release()
-        val f = file(ctx, name)
-        val sound = if (whole) runCatching { f.readBytes() }.getOrNull()?.takeIf { it.size in 1..MOST + 10_000 } else null
-        f.delete()
+        val sound = if (whole) read() else null
+        file(ctx, name).delete()
         return sound
     }
 }

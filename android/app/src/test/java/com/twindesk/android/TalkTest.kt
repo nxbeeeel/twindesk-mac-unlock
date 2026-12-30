@@ -13,11 +13,14 @@ class TalkTest {
         var limit: () -> Unit = {}
         override fun start(limit: () -> Unit): Boolean { this.limit = limit; running = works; return works }
         override fun stop(): ByteArray? { running = false; return sound }
+        var part: ByteArray? = null // what an ADTS recording has so far
+        override fun soFar() = part
     }
 
     private val sent = mutableListOf<Pair<Int, ByteArray>>()
     private var linked = true
-    private fun talk(mic: Mic = Mic()) = Talk(PageRecording(mic), { q, sound -> sent.add(q to sound); linked })
+    private val lives = mutableListOf<Boolean>()
+    private fun talk(mic: Mic = Mic()) = Talk(PageRecording(mic), { q, sound, live -> sent.add(q to sound); lives.add(live); linked })
     private val yes: ((Boolean) -> Unit) -> Unit = { it(true) }
 
     // The Share screen card is redrawn only for what Compose saw it read: plain fields left Stop on screen.
@@ -27,7 +30,7 @@ class TalkTest {
         val snapshot = androidx.compose.runtime.snapshots.Snapshot.takeSnapshot { read.add(it) }
         try {
             snapshot.enter {
-                for (field in listOf<() -> Any>({ t.ready }, { t.recording }, { t.waiting }, { t.words }, { t.note })) {
+                for (field in listOf<() -> Any>({ t.ready }, { t.recording }, { t.waiting }, { t.words }, { t.soFar }, { t.note })) {
                     val before = read.size
                     field()
                     assertEquals(before + 1, read.size)
@@ -132,5 +135,66 @@ class TalkTest {
         answer(true)
         assertFalse(mic.running)
         assertFalse(t.recording)
+    }
+
+    @Test fun theWordsSoFarShowWhileSpeaking() {
+        val mic = Mic(); val t = talk(mic)
+        t.tap(yes)
+        t.tick()
+        assertEquals(0, sent.size) // nothing there yet, or a recording that can't be read while it grows
+        mic.part = byteArrayOf(9)
+        t.tick()
+        assertTrue(lives.single())
+        t.tick() // one at a time
+        assertEquals(1, sent.size)
+        t.answer(sent[0].first, " open ", "")
+        assertEquals("open", t.soFar)
+        assertEquals("", t.words)
+        assertNull(t.take()) // nothing to type before Stop
+        assertTrue(t.recording)
+        t.tick()
+        t.answer(sent[1].first, "", "busy") // a skipped look is not worth a word
+        assertEquals("open", t.soFar)
+        assertEquals("", t.note)
+        t.tick()
+        assertEquals(3, sent.size)
+    }
+
+    @Test fun aLateLiveAnswerNeverReplacesTheFinalWords() {
+        val mic = Mic(); val t = talk(mic)
+        mic.part = byteArrayOf(9)
+        t.tap(yes); t.tick()
+        val early = sent.last().first
+        t.tap(yes) // Stop: the final one goes although a live one is still out
+        assertEquals(listOf(true, false), lives)
+        val last = sent.last().first
+        t.answer(last, "open Safari", "")
+        t.answer(early, "open", "")
+        assertEquals("open Safari", t.words)
+        assertEquals("", t.soFar)
+    }
+
+    @Test fun aLateLiveAnswerNeverBringsBackACancelledCard() {
+        val mic = Mic(); val t = talk(mic)
+        mic.part = byteArrayOf(9)
+        t.tap(yes); t.tick()
+        val q = sent.last().first
+        t.cancel()
+        t.answer(q, "open", "")
+        assertEquals("", t.soFar)
+        assertEquals("", t.words)
+        assertFalse(t.recording)
+        t.tick()
+        assertEquals(1, sent.size)
+        t.tap(yes); t.answer(q, "open", "")
+        assertEquals("", t.soFar)
+    }
+
+    @Test fun aLiveAnswerThatNeverComesDoesNotEndTheUpdates() {
+        val mic = Mic(); val t = talk(mic)
+        mic.part = byteArrayOf(9)
+        t.tap(yes)
+        repeat(8) { t.tick() }
+        assertEquals(2, sent.size)
     }
 }
