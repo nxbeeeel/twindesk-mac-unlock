@@ -9,6 +9,9 @@
 // or not taking input, keeps Mirror, Extend, the display list, and previous/next.
 package com.twindesk.android
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -322,11 +325,14 @@ private fun Viewer(core: Core, host: WebHost, started: Boolean, rail: MirrorRail
                 )
             }
         }
+        val sideways = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         TalkCard(
             talk, name, mic,
             typeIt = { talk.take()?.let { s.type(it) } },
             doIt = if (core.pluginPages.pages.any { it.id == DO_IT }) ({ talk.take()?.let { PluginSheetActivity.open(activity, DO_IT, it) } }) else null,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
+            // In the black beside the picture when the phone is sideways, above it when upright.
+            modifier = if (sideways) Modifier.align(Alignment.CenterEnd).padding(end = 4.dp).width(108.dp)
+            else Modifier.align(Alignment.TopCenter).padding(start = 12.dp, end = 12.dp, top = 84.dp).widthIn(max = 520.dp).fillMaxWidth(),
         )
         if (overview && sheetReady) {
             Box(Modifier.fillMaxSize().zIndex(2f)) {
@@ -356,8 +362,7 @@ private const val DO_IT = "openskydive-control" // the plugin "Do it" hands the 
 @androidx.compose.runtime.Composable
 private fun TalkCard(talk: Talk, name: String, mic: ((Boolean) -> Unit) -> Unit, typeIt: () -> Unit, doIt: (() -> Unit)?, modifier: Modifier) {
     if (!talk.recording && !talk.waiting && talk.words.isEmpty() && talk.note.isEmpty()) return
-    // Full width and at the bottom, its buttons last: Stop stays put while the words above it grow.
-    Column(modifier.widthIn(max = 520.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xE6202124)).padding(horizontal = 16.dp, vertical = 10.dp)) {
+    Column(modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xE6202124)).padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         val line = when {
             talk.recording -> "● " + tr("Recording")
             talk.waiting -> tr("Turning it into words")
@@ -369,17 +374,24 @@ private fun TalkCard(talk: Talk, name: String, mic: ((Boolean) -> Unit) -> Unit,
             talk.note == "not allowed" -> tr("{name} isn’t taking input from this phone now.", "name" to name)
             else -> tr("FluidVoice didn’t answer on {name}.", "name" to name)
         }
-        Text(line, color = Color.White, fontSize = 15.sp, modifier = Modifier.heightIn(max = 120.dp).verticalScroll(rememberScrollState()))
+        Text(line, color = Color.White, fontSize = 12.sp, modifier = Modifier.heightIn(max = 150.dp).verticalScroll(rememberScrollState()))
         // The words so far, the newest in sight.
-        if (talk.soFar.isNotEmpty()) Text(talk.soFar, color = Color.White, fontSize = 17.sp,
-            modifier = Modifier.padding(top = 4.dp).heightIn(max = 120.dp).verticalScroll(rememberScrollState(), reverseScrolling = true))
-        Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (talk.recording) Button(onClick = { talk.tap(mic) }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC62828), contentColor = Color.White), modifier = Modifier.heightIn(min = 56.dp).widthIn(min = 120.dp)) { Text(tr("Stop"), fontSize = 17.sp) }
-            if (talk.words.isNotEmpty()) {
-                FilledTonalButton(onClick = typeIt) { Text(tr("Type it")) }
-                if (doIt != null) FilledTonalButton(onClick = doIt) { Text(tr("Do it")) }
-            }
-            TextButton(onClick = { talk.cancel() }) { Text(if (talk.note.isEmpty()) tr("Cancel") else tr("Close"), color = Color.White) }
+        if (talk.soFar.isNotEmpty()) Text(talk.soFar, color = Color.White, fontSize = 14.sp,
+            modifier = Modifier.padding(top = 4.dp).heightIn(max = 130.dp).verticalScroll(rememberScrollState(), reverseScrolling = true))
+        if (talk.words.isNotEmpty()) {
+            FilledTonalButton(onClick = typeIt, modifier = Modifier.padding(top = 4.dp), contentPadding = PaddingValues(horizontal = 14.dp)) { Text(tr("Type it"), fontSize = 13.sp, maxLines = 1) }
+            if (doIt != null) FilledTonalButton(onClick = doIt, contentPadding = PaddingValues(horizontal = 14.dp)) { Text(tr("Do it"), fontSize = 13.sp, maxLines = 1) }
+        }
+        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val stop = tr("Stop")
+            if (talk.recording) Box(
+                Modifier.size(48.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xFFC62828)).clickable { talk.tap(mic) }.semantics { contentDescription = stop },
+                contentAlignment = Alignment.Center,
+            ) { Box(Modifier.size(14.dp).clip(RoundedCornerShape(3.dp)).background(Color.White)) }
+            Box(
+                Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).background(Color(0x33FFFFFF)).clickable { talk.cancel() },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Ico.close, if (talk.note.isEmpty()) tr("Cancel") else tr("Close"), tint = Color.White, modifier = Modifier.size(14.dp)) }
         }
     }
 }
