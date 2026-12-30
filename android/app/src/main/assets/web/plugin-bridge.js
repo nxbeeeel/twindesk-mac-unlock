@@ -47,6 +47,9 @@
       share: (o) => ask('@share', { title: String((o && o.title) || ''), text: String((o && o.text) || '') }),
       open: (url) => ask('@open', { url: String(url) }), // an https address, in the browser
       voice: () => ask('@voice').then((r) => r.text), // one sentence, spoken: '' if nothing was
+      // The sound itself, from a tap until stopRecord() or 45 seconds: {audio: base64, type: 'audio/mp4'}, audio '' if nothing was kept.
+      record: () => (typeof navigator !== 'undefined' && navigator.userActivation && !navigator.userActivation.isActive ? Promise.reject(new Error('record: from a tap only')) : ask('@record')),
+      stopRecord: () => ask('@recordstop'),
       // f({rot, up, dt}): how fast it turns and which way is up, both by the phone's x, y and z; null: no gyroscope. Returns a function that ends it.
       motion: (f) => { moves.add(f); if (moves.size === 1) ask('@motion', { on: true }).catch(() => { moves.delete(f); f(null); }); return () => { if (moves.delete(f) && !moves.size) ask('@motion', { on: false }).catch(() => {}); }; },
       // Kept on this phone, for this plugin: up to 256 KB.

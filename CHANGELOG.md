@@ -11,6 +11,8 @@ Everyone who sent code, reported a problem or tested is thanked under their vers
 
 ## Unreleased
 
+- **A plugin's page can record sound** on Android (`phone.uses: "record"`), from a tap, with a Stop button TwinDesk shows over the page.
+
 ## Released
 
 ## 3.6.6

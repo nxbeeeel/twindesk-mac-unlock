@@ -1,0 +1,97 @@
+// TwinDesk — Copyright (C) 2026 inukaasith. GPL-3.0, see LICENSE.
+// The sound a plugin's page asks for (phone.uses "record"): one at a time, handed to the page once, never kept here.
+package com.twindesk.android
+
+import android.content.Context
+import android.media.MediaRecorder
+import android.os.Build
+import java.io.File
+
+class PageRecording(private val mic: Mic, private val changed: (Boolean) -> Unit = {}) {
+    interface Mic {
+        fun start(limit: () -> Unit): Boolean // limit: the longest it may be was reached
+        fun stop(): ByteArray? // what was said, or null; either way the file is gone
+    }
+
+    private var waiting: ((String, ByteArray?) -> Unit)? = null
+    private var running = false
+
+    // permission: asks if it must, then says whether the microphone may be used. done gets ("", sound) or (why not, null).
+    fun start(permission: ((Boolean) -> Unit) -> Unit, done: (String, ByteArray?) -> Unit) {
+        if (waiting != null) return done("busy", null)
+        waiting = done
+        permission { yes ->
+            if (waiting === done) { // not stopped while it was asked
+                when {
+                    !yes -> end("denied", null)
+                    !mic.start { if (waiting === done) stop() } -> end("failed", null)
+                    else -> { running = true; changed(true) }
+                }
+            }
+        }
+    }
+
+    fun stop() = finish(true)
+    fun cancel() = finish(false) // the page went: nothing is handed over
+
+    private fun finish(keep: Boolean) {
+        if (waiting == null) return
+        val sound = if (running) mic.stop() else null
+        end("", sound.takeIf { keep })
+    }
+
+    private fun end(why: String, sound: ByteArray?) {
+        val done = waiting ?: return
+        waiting = null
+        if (running) { running = false; changed(false) }
+        done(why, sound)
+    }
+}
+
+// The phone's microphone, to AAC small enough for one message to the computer: mono, 16 kHz, 45 seconds at most.
+class PageMic(private val ctx: Context) : PageRecording.Mic {
+    companion object {
+        private const val SECONDS = 45
+        private const val MOST = 170_000 // bytes: base64 of it still fits a plugin message (256 KB)
+        fun file(ctx: Context) = File(ctx.cacheDir, "page-recording.m4a")
+    }
+
+    private var recorder: MediaRecorder? = null
+    private var full = false
+
+    override fun start(limit: () -> Unit): Boolean {
+        file(ctx).delete()
+        full = false
+        @Suppress("DEPRECATION")
+        val r = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(ctx) else MediaRecorder()
+        return runCatching {
+            r.setAudioSource(MediaRecorder.AudioSource.MIC)
+            r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            r.setAudioChannels(1)
+            r.setAudioSamplingRate(16_000)
+            r.setAudioEncodingBitRate(24_000)
+            r.setMaxDuration(SECONDS * 1000)
+            r.setMaxFileSize(MOST.toLong())
+            r.setOutputFile(file(ctx).path)
+            r.setOnInfoListener { _, what, _ ->
+                if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED || what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED) { full = true; limit() }
+            }
+            r.prepare()
+            r.start()
+            recorder = r
+        }.onFailure { r.release(); file(ctx).delete() }.isSuccess
+    }
+
+    override fun stop(): ByteArray? {
+        val r = recorder ?: return null
+        recorder = null
+        // At the limit it has stopped by itself, and saying so again throws: the file is whole all the same.
+        val whole = runCatching { r.stop() }.isSuccess || full
+        r.release()
+        val f = file(ctx)
+        val sound = if (whole) runCatching { f.readBytes() }.getOrNull()?.takeIf { it.size in 1..MOST + 10_000 } else null
+        f.delete()
+        return sound
+    }
+}

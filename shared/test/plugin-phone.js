@@ -28,7 +28,7 @@ function plugin(id, more, main) {
   assert.deepStrictEqual(man({ html: 'ui/index.html' }).m.phone, { title: 'Demo', desc: '', html: 'ui/index.html', uses: [], away: false });
   assert.strictEqual(man({ html: 'ui/index.html', away: true }).m.phone.away, true);
   assert.strictEqual(man({ html: 'ui/index.html', away: 'yes' }).m.phone.away, false);
-  assert.deepStrictEqual(man({ html: 'ui/index.html', uses: ['root', 'voice', 'notify'] }).m.phone.uses, ['notify', 'voice']);
+  assert.deepStrictEqual(man({ html: 'ui/index.html', uses: ['root', 'record', 'voice', 'notify'] }).m.phone.uses, ['notify', 'voice', 'record']);
   assert.strictEqual(man(undefined).m.phone, null);
   for (const html of ['../x.html', 'index.html', '/ui/x.html', 'ui/x.js', undefined]) assert.ok(!man({ html }).ok, `${html} refused`);
 

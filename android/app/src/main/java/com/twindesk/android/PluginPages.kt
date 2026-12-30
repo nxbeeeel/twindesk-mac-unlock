@@ -94,7 +94,7 @@ class PluginPages(core: Core) : Feature(core) {
         private const val MAX = 8 * 1024 * 1024
         private const val KEEP = 2 * 1024 * 1024
         private val AWAY = setOf("away.json", "state.json", "kept")
-        val USES = setOf("notify", "voice", "motion", "clipboard", "share", "open") // shared/plugin-model.js PHONE_USES
+        val USES = setOf("notify", "voice", "motion", "clipboard", "share", "open", "record") // shared/plugin-model.js PHONE_USES
         // A path inside the plugin's folder, and nowhere else.
         fun path(p: String) = p.length in 1..200 && p.split('/').all { PART.matches(it) }
 
@@ -382,8 +382,20 @@ class PluginActivity : ComponentActivity() {
         if (runCatching { listen.launch(i) }.isFailure) { spoken = null; done(null) }
     }
 
+    // Sound for the page (phone.uses "record"): this app's own microphone, asked for the first time a page records.
+    var recording by mutableStateOf(false) // said over the page, where the page can't cover it
+    val sound by lazy { PageRecording(PageMic(applicationContext)) { recording = it } }
+    private var granted: ((Boolean) -> Unit)? = null
+    private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> granted?.invoke(ok); granted = null }
+    fun mic(done: (Boolean) -> Unit) {
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) return done(true)
+        granted = done
+        askMic.launch(android.Manifest.permission.RECORD_AUDIO)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        PageMic.file(this).delete() // one left by an app that was killed
         val core = Core.get(this)
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() { web?.goBack { if (!it) finish() } ?: finish() }
@@ -423,6 +435,10 @@ class PluginActivity : ComponentActivity() {
                             })
                             DisposableEffect(Unit) { onDispose { web?.destroy(); web = null } }
                         }
+                    }
+                    if (recording) Row(Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xFFC62828)).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("● " + tr("Recording") + " · " + (ready?.title ?: ""), color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        TextButton({ sound.stop() }) { Text(tr("Stop"), color = Color.White) }
                     }
                     if (page == null || r == null) Column(Modifier.align(Alignment.Center).padding(32.dp).clip(RoundedCornerShape(16.dp)).background(pal.card).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(when {
@@ -529,7 +545,7 @@ private class PluginWeb(private val ctx: Context, private val act: PluginActivit
     // The phone's own things. What its manifest doesn't name is refused.
     private fun own(i: Int, op: String, a: JSONObject) {
         fun ok(v: String = "true") = js(i, "", v)
-        val need = when (op) { "@copy", "@paste" -> "clipboard"; "@share" -> "share"; "@open" -> "open"; "@voice" -> "voice"; "@motion" -> "motion"; else -> "" }
+        val need = when (op) { "@copy", "@paste" -> "clipboard"; "@share" -> "share"; "@open" -> "open"; "@voice" -> "voice"; "@record", "@recordstop" -> "record"; "@motion" -> "motion"; else -> "" }
         if (need.isNotEmpty() && need !in page.uses) return js(i, "phone.uses: $need", "null")
         // Kept for when the computer is away: also as the page goes off the screen.
         if (op == "@keep" || op == "@kept") { core.bg.execute {
@@ -551,6 +567,13 @@ private class PluginWeb(private val ctx: Context, private val act: PluginActivit
             "@share" -> { runCatching { act.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, a.str("title", 200)).putExtra(Intent.EXTRA_TEXT, a.str("text", 100_000)), null)) }; ok() }
             "@open" -> { val u = Uri.parse(a.str("url", 2000)); if (u.scheme != "https" || u.host.isNullOrEmpty()) return js(i, "an https address", "null"); runCatching { act.startActivity(Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE)) }; ok() }
             "@voice" -> act.voice { t -> if (t == null) js(i, tr("This phone has no speech service."), "null") else ok(JSONObject().put("text", t).toString()) }
+            "@record" -> act.sound.start({ act.mic(it) }) { why, heard ->
+                when (why) {
+                    "" -> ok(JSONObject().put("audio", heard?.let { Base64.encodeToString(it, Base64.NO_WRAP) }.orEmpty()).put("type", "audio/mp4").toString())
+                    else -> js(i, tr("Couldn’t record"), "null")
+                }
+            }
+            "@recordstop" -> { act.sound.stop(); ok() }
             "@motion" -> { motion?.stop(); motion = if (a.optBoolean("on")) Motion(ctx) { m -> js(-2, "", m) }.also { it.start() } else null; ok() }
             "@get" -> ok(JSONObject().put("v", core.pluginPages.get(page.id, a.str("key", 100))).toString())
             "@set" -> if (core.pluginPages.set(page.id, a.str("key", 101), a.optString("v"))) ok() else js(i, "full", "null")
@@ -570,6 +593,6 @@ private class PluginWeb(private val ctx: Context, private val act: PluginActivit
         if (away) { away = false; act.away = false; js(-3, "", "false") }
         core.pluginPages.show(page.id) { s -> js(-1, "", s) }
     }
-    fun away() { shown = false; motion?.stop(); motion = null; core.pluginPages.hide(page.id); if (!gone) view.onPause() }
-    fun destroy() { shown = false; motion?.stop(); motion = null; core.pluginPages.hide(page.id); gone = true; view.stopLoading(); (view.parent as? ViewGroup)?.removeView(view); view.destroy() }
+    fun away() { shown = false; act.sound.cancel(); motion?.stop(); motion = null; core.pluginPages.hide(page.id); if (!gone) view.onPause() }
+    fun destroy() { shown = false; act.sound.cancel(); motion?.stop(); motion = null; core.pluginPages.hide(page.id); gone = true; view.stopLoading(); (view.parent as? ViewGroup)?.removeView(view); view.destroy() }
 }
