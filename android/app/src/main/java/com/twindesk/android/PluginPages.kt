@@ -404,6 +404,7 @@ open class PluginActivity : ComponentActivity() {
         })
         val id = intent?.getStringExtra("id").orEmpty()
         if (sheet && savedInstanceState == null) words = intent?.getStringExtra("words").orEmpty()
+        intent?.removeExtra("words") // once: not again however the page is opened anew
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContent {
             Theme {
@@ -472,8 +473,9 @@ open class PluginActivity : ComponentActivity() {
     override fun onStop() { web?.away(); super.onStop() }
 }
 
-// The script that adds the words to the box OpenSkydive Control's page takes a job in (id "task"), and nothing else.
-internal fun jobBox(words: String) = "(function(w){var t=document.getElementById('task');if(t)t.value=(t.value+' '+w).trim()})(${JSONObject.quote(words)})"
+// The script that adds the words to the box OpenSkydive Control's page takes a job in (id "task"), and says on the box
+// that they came from "Do it". Whether that starts anything is the page's and the computer's to decide.
+internal fun jobBox(words: String) = "(function(w){var t=document.getElementById('task');if(t){t.value=(t.value+' '+w).trim();t.dispatchEvent(new Event('doit'))}})(${JSONObject.quote(words)})"
 
 // A plugin's page over the lower half of Share screen (the right half while the phone is sideways); the computer's
 // screen goes on showing and being used beside it.
